@@ -171,6 +171,17 @@ def grid(name):
             if case == "case2" and dz == 1:
                 continue
             g.append(dict(exp="e4", case=case, seed=seed, method="ours", dz_model=dz))
+    elif name == "path":
+        # sparsity path: per-edge price lambda = a_sp / (a_ind * n_train) = 0.0125 * a_sp nats
+        for a_sp, seed in itertools.product([1.0, 4.0, 16.0, 64.0, 256.0], SEEDS):
+            g.append(dict(exp="path", variant=f"asp{a_sp:g}", case="case1", seed=seed, method="ours",
+                          a_sp=a_sp))
+    elif name == "diag2":
+        # data without modality-specific eta: is the gain over the rotation floor due to sparsity?
+        variants = {"no_eta_no_sparsity": dict(d_eta=0, a_sp=0.0),
+                    "no_eta_fixed_true_graph": dict(d_eta=0, fixed_graph=True)}
+        for (vname, v), case, seed in itertools.product(variants.items(), ["case1", "case2"], SEEDS):
+            g.append(dict(exp="diag", variant=vname, case=case, seed=seed, method="ours", **v))
     elif name == "smoke":
         g = [dict(exp="smoke", case="case1", seed=0, method=m, restarts=1, max_epochs=40)
              for m in ["ours", "betavae", "causalvae", "mcl"]]

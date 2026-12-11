@@ -112,24 +112,29 @@ def fig_main(S):
 
 def fig_e4(S):
     fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.2))
-    for case, true_d, col in (("case1", 2, C["ours"]), ("case2", 3, C["paper"])):
-        ds = sorted({int(k.split("|")[1]) for k in S["e4"] if k.startswith(case)})
+    sel = S.get("e4_selection", {})
+    for k, (case, true_d, col) in enumerate((("case1", 2, C["ours"]), ("case2", 3, C["paper"]))):
+        ds = sorted({int(key.split("|")[1]) for key in S["e4"] if key.startswith(case)})
         mc = [S["e4"][f"{case}|{d}"]["mcc_z"] for d in ds]
-        va = [S["e4"][f"{case}|{d}"]["val"] for d in ds]
+        rot = [S["e4"][f"{case}|{d}"]["mcc_rot_est"]["mean"] for d in ds]
         lab = f"{'Case 1' if case == 'case1' else 'Case 2'} (true: {true_d})"
         axes[0].errorbar(ds, [v["mean"] for v in mc], yerr=[v["sd"] for v in mc], color=col, lw=2, marker="o",
                          ms=4, capsize=2, label=lab)
-        v0 = np.array([v["mean"] for v in va])
-        axes[1].plot(ds, v0 - v0.min(), "-o", color=col, lw=2, ms=4, label=lab)
-        for a in axes:
-            a.axvline(true_d, color=col, lw=0.8, ls=(0, (2, 1.5)))
-    axes[0].set_ylabel("MCC")
+        axes[0].plot(ds, rot, color=col, lw=1, ls=(0, (2, 1.5)))
+        axes[0].axvline(true_d, color=col, lw=0.8, ls=":")
+        chosen = sel.get(case, {}).get("chosen", [])
+        counts = [chosen.count(d) for d in range(1, 6)]
+        axes[1].bar(np.arange(1, 6) + (k - 0.5) * 0.36, counts, 0.34, color=col, label=lab, zorder=2)
+    axes[0].set_ylabel("MCC (dashed: own-subspace floor)")
     axes[0].set_xlabel("Latents per modality in the model")
-    axes[1].set_ylabel("Validation loss − min")
-    axes[1].set_xlabel("Latents per modality in the model")
+    axes[1].set_ylabel("Seeds (of 5)")
+    axes[1].set_xlabel("Latent count with the lowest validation loss")
     axes[0].set_title("(a) Latent recovery vs. latent count", loc="left", fontsize=8.5)
-    axes[1].set_title("(b) Model selection by validation loss", loc="left", fontsize=8.5)
-    axes[0].legend(fontsize=6.5)
+    axes[1].set_title("(b) Count chosen by validation loss", loc="left", fontsize=8.5)
+    axes[0].legend(fontsize=6.5, loc="lower right")
+    axes[1].legend(fontsize=6.5, loc="upper right")
+    axes[1].set_ylim(0, 5.5)
+    axes[1].grid(axis="x", visible=False)
     for a in axes:
         a.set_xticks([1, 2, 3, 4, 5])
     fig.tight_layout()
@@ -138,47 +143,66 @@ def fig_e4(S):
     plt.close(fig)
 
 
-def fig_e3(E):
+def fig_e3(E, E_long=None):
     runs = E["runs"]
-    summ = E["summary"]
-    fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.3), gridspec_kw={"width_ratios": [1, 1, 1.25]})
+    key = lambda r: f"{r['order']}|{r['control']}|sp{r['sp_mult']}"  # noqa: E731
+    fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.35), gridspec_kw={"width_ratios": [1.25, 0.8, 1.15]})
+    # (a) mean edge probability during training
     ax = axes[0]
-    dt = summ.get("direction_test")
-    if dt:
-        ax.bar(range(len(dt["seeds"])), dt["rna_first_minus_prot_first"], 0.6, color=C["ours"], zorder=2)
-        ax.axhline(0, color=INK2, lw=0.8)
-        ax.set_xticks(range(len(dt["seeds"])), [f"s{s}" for s in dt["seeds"]])
-        ax.set_ylabel("Test loss: RNA-first − protein-first")
-        ax.set_title("(a) Causal order comparison", loc="left", fontsize=8.5)
+    series = [("rna_first|none|sp1.0", "Paper weights", C["ours"]),
+              ("rna_first|shuffled|sp1.0", "Shuffled proteins", C["betavae"]),
+              ("rna_first|none|sp0.1", "Penalty ×0.1", C["mcl"]),
+              ("rna_first|none|sp10.0", "Penalty ×10", C["paper"])]
+    for k, lab, col in series:
+        curves = [r["p_mean_curve"] for r in runs if key(r) == k and r.get("p_mean_curve")]
+        if not curves:
+            continue
+        n = min(map(len, curves))
+        m = np.mean([c[:n] for c in curves], 0)
+        ax.plot(np.arange(1, n + 1), m, color=col, lw=2)
+        ax.text(n + 3, m[-1], lab, color=INK, fontsize=6.5, va="center")
+    ax.axvline(20, color=INK2, lw=0.8, ls=(0, (2, 1.5)))
+    ax.axvline(100, color=INK2, lw=0.8, ls=(0, (2, 1.5)))
+    ax.set_xlim(0, 175)
+    ax.set_xticks([0, 20, 100], ["0", "20\nwarm-up\nends", "100\nstopping\nallowed"], fontsize=6.5)
+    ax.set_ylim(0, 1)
+    ax.set_xlabel("Epoch")
+    ax.set_ylabel("Mean edge probability")
+    ax.set_title("(a) Edge gates during training", loc="left", fontsize=8.5)
+    # (b) AUROC of marker correspondence for edges vs non-edges
     ax = axes[1]
-    keys = [("rna_first|none|sp1.0", "RNA→prot", C["ours"]), ("prot_first|none|sp1.0", "prot→RNA", C["paper"]),
-            ("rna_first|shuffled|sp1.0", "Shuffled", C["betavae"])]
-    for i, (k, lab, col) in enumerate(keys):
-        rs = [r for r in runs if f"{r['order']}|{r['control']}|sp{r['sp_mult']}" == k]
+    groups = [([r for r in runs if key(r) == "rna_first|none|sp1.0"], "RNA\nfirst", C["ours"]),
+              ([r for r in runs if key(r) == "prot_first|none|sp1.0"], "Protein\nfirst", C["paper"])]
+    if E_long:
+        groups.append(([r for r in E_long["runs"]], "RNA first,\n200 ep.", C["noeta"]))
+    for i, (rs, lab, col) in enumerate(groups):
         vals = [r["auroc_corr"] for r in rs if r["auroc_corr"] == r["auroc_corr"]]
         if not vals:
             continue
         ax.bar(i, np.mean(vals), 0.6, color=col, zorder=2)
-        ax.scatter(np.full(len(vals), i) + np.linspace(-0.12, 0.12, len(vals)), vals, s=9, color=INK, zorder=3)
+        ax.scatter(np.full(len(vals), i) + np.linspace(-0.13, 0.13, len(vals)), vals, s=8, color=INK, zorder=3)
     ax.axhline(0.5, color=INK2, lw=0.8, ls=(0, (2, 1.5)))
-    ax.set_xticks(range(3), [k[1] for k in keys])
+    ax.text(-0.45, 0.52, "chance", fontsize=6, color=INK2, ha="left", va="bottom")
+    ax.set_xticks(range(len(groups)), [g[1] for g in groups], fontsize=6.5)
     ax.set_ylim(0, 1)
-    ax.set_ylabel("AUROC: marker match predicts edge")
-    ax.set_title("(b) Edges link matching markers", loc="left", fontsize=8.5)
+    ax.grid(axis="x", visible=False)
+    ax.set_ylabel("AUROC (marker match → edge)")
+    ax.set_title("(b) Edges follow markers", loc="left", fontsize=8.5)
+    ax.set_xlim(-0.5, len(groups) - 0.5)
+    # (c) one learned cross-modal adjacency
     ax = axes[2]
-    r0 = [r for r in runs if r["order"] == "rna_first" and r["control"] == "none" and r["sp_mult"] == 1.0]
+    r0 = sorted([r for r in runs if key(r) == "rna_first|none|sp1.0"], key=lambda r: r["seed"])
     if r0:
-        r0 = sorted(r0, key=lambda r: r["seed"])[0]
+        r0 = r0[0]
         A = np.array(r0["cross_adjacency"])
         ax.imshow(A, cmap="Greys", vmin=0, vmax=1.4, aspect="auto")
-        ax.set_yticks(range(A.shape[0]), [f"{g}" for g in r0["top_gene_per_rna_latent"]], fontsize=5.5)
-        ax.set_xticks(range(A.shape[1]), [f"{p}" for p in r0["top_prot_per_prot_latent"]], fontsize=5.5,
-                      rotation=90)
-        ax.set_ylabel("RNA latent (top marker gene)")
-        ax.set_xlabel("Protein latent (top marker protein)")
+        ax.set_yticks(range(A.shape[0]), r0["top_gene_per_rna_latent"], fontsize=5.5)
+        ax.set_xticks(range(A.shape[1]), r0["top_prot_per_prot_latent"], fontsize=5.5, rotation=90)
+        ax.set_ylabel("RNA latent (top gene)")
+        ax.set_xlabel("Protein latent (top protein)")
         ax.grid(False)
-        ax.set_title(f"(c) Cross-modal edges, seed {r0['seed']}", loc="left", fontsize=8.5)
-    fig.tight_layout()
+        ax.set_title(f"(c) RNA→protein edges, seed {r0['seed']}", loc="left", fontsize=8.5)
+    fig.tight_layout(w_pad=1.2)
     fig.savefig(os.path.join(FIG, "fig_e3.pdf"), bbox_inches="tight")
     fig.savefig(os.path.join(FIG, "fig_e3.png"), dpi=200, bbox_inches="tight")
     plt.close(fig)
@@ -191,8 +215,9 @@ def main():
     if S.get("e4"):
         fig_e4(S)
     p = os.path.join(ROOT, "results", "e3_summary.json")
+    pl = os.path.join(ROOT, "results", "e3_long_summary.json")
     if os.path.exists(p):
-        fig_e3(json.load(open(p)))
+        fig_e3(json.load(open(p)), json.load(open(pl)) if os.path.exists(pl) else None)
     print("figures written to", FIG)
 
 

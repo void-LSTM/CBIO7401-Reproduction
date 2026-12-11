@@ -32,6 +32,7 @@ DZ, DETA = [2, 2], [8, 8]
 WEIGHTS = {  # (a_rec, a_ind, a_sp)
     "paper": (10.0, 1e-5, 2.0),       # App. F.2, MNIST
     "synthetic": (10.0, 1e-2, 1.0),   # App. F.2, synthetic
+    "kl1": (10.0, 1.0, 1.0),          # diagnostic: prior weighted like a beta=1 ELBO at sigma^2=0.05
 }
 
 
@@ -124,7 +125,12 @@ def main():
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     for seed in map(int, args.seeds.split(",")):
         for m in args.methods.split(","):
-            method, weights = ("ours", "synthetic") if m == "ours_synw" else (m, "paper")
+            if m == "ours_synw":
+                method, weights = "ours", "synthetic"
+            elif m.startswith("ours_"):
+                method, weights = "ours", m[len("ours_"):]
+            else:
+                method, weights = m, "paper"
             try:
                 res = run(seed, method, weights, args, device)
             except Exception:

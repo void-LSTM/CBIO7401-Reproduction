@@ -8,6 +8,7 @@ The correspondence score S[i, j] = |corr_k(L_rna[i, k], L_prot[j, k])| is high
 when two latents load on the same gene-protein pairs.
 
 Usage: python -m experiments.citeseq_analysis results/e3 > results/e3_summary.json
+       python -m experiments.citeseq_analysis results/e3_long results/e3 > results/e3_long_summary.json
 """
 from __future__ import annotations
 
@@ -48,6 +49,11 @@ def auroc(scores, labels):
     return float((r[labels].sum() - n1 * (n1 + 1) / 2) / (n1 * (~labels).sum()))
 
 
+def _nanstat(f, vals):
+    vals = [v for v in vals if v == v]
+    return float(f(vals)) if vals else None
+
+
 def cross_adjacency(P, order, k):
     G = P > 0.5
     if order == "rna_first":      # rows = protein latents, cols = RNA latents
@@ -55,15 +61,26 @@ def cross_adjacency(P, order, k):
     return G[k:, :k]               # prot_first: rows = RNA latents, cols = protein latents
 
 
-def load_runs(root):
+def _find(name, dirs):
+    for d in dirs:
+        p = os.path.join(d, name)
+        if d and os.path.exists(p):
+            return p
+    raise FileNotFoundError(f"{name} not found in {dirs}")
+
+
+def load_runs(root, meta_dir=None):
+    """Runs of every subdirectory of ``root``.  The test-set matrices (test_meta.npz,
+    identical for all runs) are looked up in the subdirectory, then in ``root``,
+    then in ``meta_dir``."""
     runs, meta, feats = [], None, None
     for sub in sorted(glob.glob(os.path.join(root, "*"))):
         log = os.path.join(sub, "runs.jsonl")
         if not os.path.exists(log):
             continue
         if meta is None:
-            meta = np.load(os.path.join(sub, "test_meta.npz"), allow_pickle=True)
-            feats = json.load(open(os.path.join(sub, "features.json")))
+            meta = np.load(_find("test_meta.npz", [sub, root, meta_dir]), allow_pickle=True)
+            feats = json.load(open(_find("features.json", [sub, root, meta_dir])))
         for line in open(log):
             r = json.loads(line)
             r["npz"] = os.path.join(sub, r["tag"] + ".npz")
@@ -71,8 +88,8 @@ def load_runs(root):
     return runs, meta, feats
 
 
-def analyse(root):
-    runs, meta, feats = load_runs(root)
+def analyse(root, meta_dir=None):
+    runs, meta, feats = load_runs(root, meta_dir)
     genes, prots = feats["genes"], feats["proteins"]
     pairs = marker_pairs_present(genes, prots)
     gi = [genes.index(g) for g, _ in pairs]
@@ -107,12 +124,16 @@ def analyse(root):
             "mean_S_edges": float(S[C].mean()) if C.any() else float("nan"),
             "mean_S_non": float(S[~C].mean()) if (~C).any() else float("nan"),
             "frac_pairs_linked": float(np.mean(list(pair_edges.values()))),
+            # fraction of marker pairs whose latents are linked, relative to the edge density
+            "lift": float(np.mean(list(pair_edges.values())) / C.mean()) if C.any() else float("nan"),
             "named": {f"{g}/{p}": pair_edges.get(f"{g}/{p}") for g, p in NAMED},
             "pair_edges": pair_edges,
             "latent_celltype": lat_ct,
             "top_gene_per_rna_latent": [pairs[int(np.abs(Lr[i]).argmax())][0] for i in range(k)],
             "top_prot_per_prot_latent": [pairs[int(np.abs(Lp[j]).argmax())][1] for j in range(k)],
             "cross_adjacency": C.astype(int).tolist(),
+            "p_mean_curve": r.get("p_mean_curve"),
+            "epochs": r.get("epochs"),
         }
         out["runs"].append(rec)
         per.setdefault((r["order"], r["control"], r["sp_mult"]), []).append(rec)
@@ -127,9 +148,11 @@ def analyse(root):
             "test_loss": [x["test_loss"] for x in sorted(rs, key=lambda x: x["seed"])],
             "n_cross_mean": float(np.mean([x["n_cross"] for x in rs])),
             "n_cross_sd": float(np.std([x["n_cross"] for x in rs])),
-            "auroc_mean": float(np.nanmean([x["auroc_corr"] for x in rs])),
-            "auroc_sd": float(np.nanstd([x["auroc_corr"] for x in rs])),
+            "auroc_mean": _nanstat(np.nanmean, [x["auroc_corr"] for x in rs]),
+            "auroc_sd": _nanstat(np.nanstd, [x["auroc_corr"] for x in rs]),
             "frac_pairs_linked_mean": float(np.mean([x["frac_pairs_linked"] for x in rs])),
+            "lift_mean": float(np.nanmean([x["lift"] for x in rs])) if any(x["lift"] == x["lift"] for x in rs) else None,
+            "val_loss": [x["val_loss"] for x in sorted(rs, key=lambda x: x["seed"])],
             "density_mean": float(np.mean([x["density"] for x in rs])),
             "jaccard_pair_edges_mean": float(np.mean(jac)) if jac else float("nan"),
             "named_link_freq": named_freq,
@@ -150,5 +173,5 @@ def analyse(root):
 
 
 if __name__ == "__main__":
-    res = analyse(sys.argv[1])
+    res = analyse(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)
     print(json.dumps(res, indent=1))

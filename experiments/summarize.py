@@ -77,6 +77,13 @@ def main():
     dg = load(os.path.join(RES, "diag.jsonl"))
     summary["diag"] = {f"{k[0]}|{k[1]}": v for k, v in
                        group(dg, lambda r: (r["cfg"]["variant"], r["cfg"]["case"]), SIM_METRICS).items()}
+    pa = load(os.path.join(RES, "path.jsonl"))
+    for r in pa:
+        r["shd0"] = float(r.get("shd_cross") == 0)
+        # cross-modal edges only point from modality 1 to 2 (fixed order), so
+        # SHD = false positives + false negatives and the true positives follow
+        r["tp_cross"] = (r["n_edges_cross_est"] + r["n_edges_cross_true"] - r["shd_cross"]) / 2
+    summary["path"] = group(pa, lambda r: r["cfg"]["a_sp"], SIM_METRICS + ["shd0", "tp_cross", "n_edges_all_est"])
     e4 = load(os.path.join(RES, "e4.jsonl"))
     for r in e4:
         r["val"] = r["hist"]["best_val"]
@@ -93,13 +100,16 @@ def main():
             chosen.append(int(min(rs, key=lambda r: r["val"])["cfg"]["dz_model"]))
         pick[case] = {"true": true_d, "chosen": chosen}
     summary["e4_selection"] = pick
-    e2 = load(os.path.join(RES, "e2_seed*.jsonl"))
+    e2 = load(os.path.join(RES, "e2_seed*.jsonl")) + load(os.path.join(RES, "e2diag_seed*.jsonl"))
     summary["e2"] = group(e2, lambda r: r["tag"], ["mcc_z", "r2_z", "mcc_all", "r2_all", "mcc_pos_z", "r2_pos_z",
                                                    "mcc_pos_all", "r2_pos_all", "mcc_rot_est", "mcc_floor_true",
                                                    "shd_cross", "n_edges_cross_est"])
     e3p = os.path.join(RES, "e3_summary.json")
     if os.path.exists(e3p):
         summary["e3"] = json.load(open(e3p))["summary"]
+    e3l = os.path.join(RES, "e3_long_summary.json")
+    if os.path.exists(e3l):
+        summary["e3_long"] = json.load(open(e3l))["summary"]
     with open(os.path.join(RES, "summary.json"), "w") as f:
         json.dump(summary, f, indent=1, default=str)
     write_tables(summary)
@@ -143,7 +153,9 @@ def write_tables(S):
              ("kl_weight_0.1", "$\\alpha_{\\mathrm{Ind}} = 0.1$"),
              ("laplace_noise", "Laplace instead of Gaussian noise"),
              ("single_restart", "Single restart"),
-             ("no_eta_data", "No modality-specific $\\eta$ in the data")]
+             ("no_eta_data", "Data without modality-specific $\\eta$"),
+             ("no_eta_no_sparsity", "\\quad and no sparsity term"),
+             ("no_eta_fixed_true_graph", "\\quad and $\\hat A$ fixed to the true graph")]
     rows = []
     for key, lab in names:
         cells = []
@@ -156,6 +168,45 @@ def write_tables(S):
                       f"{s['shd_cross']['mean']:.1f}" if s.get("shd_cross") else "--"]
         rows.append(f"{lab} & " + " & ".join(cells) + " \\\\")
     with open(os.path.join(TAB, "diag.tex"), "w") as f:
+        f.write("\n".join(rows) + "\n")
+    # penalty sweep (Case 1, dataset-level reduction: lambda = a_sp / (a_ind * n_train))
+    rows = []
+    for a in sorted(S["path"], key=float):
+        s = S["path"][a]
+        lam = float(a) / (1e-2 * 8000)
+        rows.append(f"{float(a):g} & {lam:.3g} & {s['n_edges_cross_est']['mean']:.1f} & {s['tp_cross']['mean']:.1f} & "
+                    f"{s['n_edges_all_est']['mean']:.1f} & {s['shd_cross']['mean']:.1f} & {fmt(s['mcc_z'])} \\\\")
+    with open(os.path.join(TAB, "path.tex"), "w") as f:
+        f.write("\n".join(rows) + "\n")
+    if "e3" in S:
+        write_e3_table(S)
+
+
+def write_e3_table(S):
+    def num(v, nd=2):
+        return "--" if v is None or v != v else f"{v:.{nd}f}"
+
+    def loss(s):
+        v = np.array(s["test_loss"])
+        return f"{v.mean():.1f}"
+
+    spec = [("e3", "rna_first|none|sp1.0", "RNA first (RNA $\\rightarrow$ protein)"),
+            ("e3", "prot_first|none|sp1.0", "Protein first (protein $\\rightarrow$ RNA)"),
+            ("e3", "rna_first|shuffled|sp1.0", "RNA first, proteins shuffled"),
+            ("e3", "rna_first|none|sp0.1", "RNA first, penalty $\\times0.1$"),
+            ("e3", "rna_first|none|sp10.0", "RNA first, penalty $\\times10$"),
+            ("e3", "rna_first|none|sp100.0", "RNA first, penalty $\\times100$"),
+            ("e3_long", "rna_first|none|sp1.0", "RNA first, 200 epochs, 1 restart")]
+    rows = []
+    for src, key, lab in spec:
+        s = S.get(src, {}).get(key)
+        if not s:
+            continue
+        auc = "--" if s["auroc_mean"] is None else f"{s['auroc_mean']:.2f} $\\pm$ {s['auroc_sd']:.2f}"
+        rows.append(f"{lab} & {s['n_runs']} & {s['n_cross_mean']:.1f} & {auc} & "
+                    f"{s['frac_pairs_linked_mean']:.2f} ({s['density_mean']:.2f}) & "
+                    f"{num(s['jaccard_pair_edges_mean']) if s['n_cross_mean'] > 0 else '--'} & {loss(s)} \\\\")
+    with open(os.path.join(TAB, "e3.tex"), "w") as f:
         f.write("\n".join(rows) + "\n")
 
 

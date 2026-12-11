@@ -49,7 +49,8 @@ def run(cfg, data, outdir, device):
                                 a_ind=a_ind, a_sp=a_sp, reduction=cfg["reduction"]).to(device)
         model.n_train = len(tr)
         model, hist = fit(model, xs, tr, va, lr=1e-3, batch_size=256, max_epochs=cfg["max_epochs"],
-                          patience=20, warmup=20, step_size=100, seed=cfg["seed"] * 100 + r)
+                          patience=20, warmup=20, step_size=100, seed=cfg["seed"] * 100 + r,
+                          min_epochs=cfg.get("min_epochs", 0))
         vals.append(hist["best_val"])
         if best is None or hist["best_val"] < best[1]["best_val"]:
             best = (model, hist)
@@ -70,7 +71,8 @@ def run(cfg, data, outdir, device):
     np.savez_compressed(os.path.join(outdir, f"{tag}.npz"), z_test=z, eta_test=eta, edge_probs=P,
                         order=cfg["order"])
     res = {**cfg, "tag": tag, "val_loss": hist["best_val"], "test_loss": test_loss,
-           "restart_val": vals, "epochs": hist["epochs"], "seconds": time.time() - t0}
+           "restart_val": vals, "epochs": hist["epochs"], "epoch_best": hist["epoch_best"],
+           "p_mean_curve": hist["p_mean"], "seconds": time.time() - t0}
     D = sum(dz)
     G = P > 0.5
     res["n_cross_edges"] = int(G[dz[0]:, :dz[0]].sum())
@@ -90,12 +92,18 @@ def main():
     ap.add_argument("--max-cells", type=int, default=0)
     ap.add_argument("--restarts", type=int, default=3)
     ap.add_argument("--max-epochs", type=int, default=500)
+    ap.add_argument("--min-epochs", type=int, default=100,
+                    help="no early stopping before this epoch (the validation loss plateaus "
+                         "before the edge gates have moved from their initial value)")
+    ap.add_argument("--threads", type=int, default=0)
     ap.add_argument("--dz", type=int, default=8)
     ap.add_argument("--deta", type=int, default=8)
     ap.add_argument("--reduction", default="mean")
     ap.add_argument("--grid", default="main")
     args = ap.parse_args()
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    if args.threads:
+        torch.set_num_threads(args.threads)
     os.makedirs(args.out, exist_ok=True)
     data = load_citeseq(args.h5ad, cache=args.cache,
                         batches=[b for b in args.batches.split(",") if b] or None,
@@ -108,11 +116,14 @@ def main():
                         prot=data["prot"][data["test"]])
     seeds = [int(s) for s in args.seeds.split(",")]
     cfgs = []
-    base = dict(restarts=args.restarts, max_epochs=args.max_epochs, dz=args.dz, deta=args.deta,
+    base = dict(restarts=args.restarts, max_epochs=args.max_epochs, min_epochs=args.min_epochs,
+                dz=args.dz, deta=args.deta,
                 reduction=args.reduction, sp_mult=1.0, control="none")
     if args.grid in ("main", "all"):
         cfgs += [dict(base, order=o, seed=s) for o in ("rna_first", "prot_first") for s in seeds]
-        cfgs += [dict(base, order="rna_first", seed=s, control="shuffled") for s in seeds[:3]]
+        cfgs += [dict(base, order="rna_first", seed=s, control="shuffled") for s in seeds]
+    if args.grid == "rna_only":  # training-length check (run with --min-epochs 200)
+        cfgs += [dict(base, order="rna_first", seed=s) for s in seeds]
     if args.grid in ("path", "all"):
         cfgs += [dict(base, order="rna_first", seed=s, sp_mult=m) for m in (0.1, 10.0, 100.0)
                  for s in seeds[:3]]
