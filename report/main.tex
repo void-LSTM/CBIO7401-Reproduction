@@ -1,0 +1,40 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=2.1cm]{geometry}
+\usepackage{times}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue!50!black]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\setlist{nosep,leftmargin=1.4em}
+\newcommand{\pv}[1]{{\color{gray}(#1)}}
+\newcommand{\ahat}{\hat{A}}
+\makeatletter\newcommand{\inputtable}[1]{\@@input #1 }\makeatother
+
+\title{\vspace{-1.2cm}\textbf{Revisiting Cross-Modal Structural Sparsity:\\Reproducing Multimodal Causal Representation Learning}\\[2pt]\large Final Reproducibility Report}
+\author{Yulong Li, MBZUAI \quad$\cdot$\quad December 2026\\[2pt]
+\small\emph{CBIO7401 Course Project, Fall 2026. Target paper: Sun et al., ``Causal Representation Learning from}\\
+\small\emph{Multimodal Biomedical Observations'', ICLR 2025 (arXiv:2411.06518).}\\
+\small Code: \url{https://github.com/void-LSTM/cross-modal-crl-repro}}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-0.8cm}
+
+\input{sections/abstract}
+\input{sections/body}
+
+\small
+\bibliographystyle{abbrvnat}
+\bibliography{refs}
+
+\normalsize
+\appendix
+\input{sections/appendix}
+\end{document}

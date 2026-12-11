@@ -1,0 +1,74 @@
+\section{Results}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_main.pdf}
+\caption{(a) Latent recovery (MCC, mean $\pm$ s.d.\ over 5 seeds). Our model is scored on $\hat z$ only, baselines on all their codes (Table~\ref{tab:main} gives both). Paper values for E1 are read off the paper's Figure~5 (approximate), the MNIST value is from its Table~2; the paper reports no MCL bar for Case~3 (MCL needs two modalities). The dashed line is the rotation floor (MCC of the true subspaces in a random basis). (b) Sparsity ablation on Case~1 ($\pm$1 s.d.\ bands): the shaded column marks the only level at which Condition~4.3 holds.}
+\label{fig:main}
+\end{figure}
+
+\begin{table}[t]
+\centering\small
+\caption{Latent recovery, mean $\pm$ s.d.\ over 5 seeds; the paper's value is in grey parentheses. ``Ours, $\hat z$'' scores only the causal latents, the other columns all latent codes. The last column is the rotation floor. E1 Case~2 has 33\% sparsity (no 50\% graph satisfies Condition~4.3). For MNIST our model uses the paper's MNIST weights.}
+\label{tab:main}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Setting & Ours, $\hat z$ & Ours, all codes & CausalVAE & MCL & BetaVAE & Floor \\
+\midrule
+\inputtable{tables/main.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{C1: latent recovery in simulations}
+Our model reaches MCC $0.70\pm0.07$, $0.76\pm0.06$ and $0.73\pm0.07$ in Cases~1--3, against about 0.84, 0.86 and 0.91 in the paper (Table~\ref{tab:main}, Figure~\ref{fig:main}a); Spearman MCC differs by at most 0.01. MCL, which assumes nothing about causal structure, scores higher in both two-modality cases ($0.89\pm0.04$ and $0.83\pm0.05$), even on all codes, where our model reaches 0.79 and 0.78. The baselines again score far above the paper's numbers (for example BetaVAE 0.47--0.59 against 0.02--0.05), and so does any representation that keeps the modality subspaces: the rotation floor is 0.83, 0.76 and 0.82. The paper's values exceed this floor by only 0.01, 0.10 and 0.09, and our model is \emph{below} it in Cases~1 and~3. The cause is the subspace, not the basis: rotating our own $\hat z$ at random gives 0.64--0.68, and our learned basis adds only 0.05--0.10 on top. C1 is not reproduced.
+
+\subsection{C2: graph recovery}
+No setting recovers the Case~1 graph. Under our default (dataset-level) objective the edge price is 0.0125 nats and the model keeps nearly every admissible cross-modal edge (3.6 of 4 on average; SHD $2.0$ in all five seeds). Under the minibatch-sum and per-sample-mean readings it keeps none (0.2 and 0 edges; SHD 1.8 and 2.0), and in Case~2 it misses all six true edges (SHD 5.8 and 6.0). Section~\ref{sec:path} sweeps the penalty between these extremes. C2 is not reproduced.
+
+\subsection{A sweep over the sparsity price}
+\label{sec:path}
+\begin{table}[t]
+\centering\small
+\caption{Case~1, dataset-level objective, 5 seeds: the sparsity weight $\alpha_{\mathrm{Sp}}$ (paper: 1), the resulting price per edge $\lambda$ in nats per sample, the mean number of cross-modal edges kept (4 admissible, 2 true), how many of them are true, all edges kept (6 admissible, 4 true), cross-modal SHD and MCC.}
+\label{tab:path}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}ccccccc@{}}
+\toprule
+$\alpha_{\mathrm{Sp}}$ & $\lambda$ & cross edges & of which true & all edges & SHD & MCC \\
+\midrule
+\inputtable{tables/path.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+To see whether \emph{any} penalty recovers the graph, we raised $\alpha_{\mathrm{Sp}}$ from 1 to 256 under the dataset-level objective, which moves the price per edge from 0.0125 to 3.2 nats (Table~\ref{tab:path}). The gates follow the price, not the true graph. At every price the model keeps about as many false as true cross-modal edges (1.8 true and 1.8 false at the paper's weight; 0.6 and 0.4 at $\lambda=0.2$). Within-modality edges disappear together with cross-modal ones, and from $\lambda=0.8$ on the graph is empty. No seed reaches SHD~0 at any price, and MCC stays at 0.69--0.70 throughout, so the graph does not feed back into latent recovery.
+
+\subsection{C3: the sparsity ablation and Condition 4.3}
+Our MCC rises from $0.67\pm0.15$ at 0\% to $0.77\pm0.07$ at 75\% sparsity (Figure~\ref{fig:main}b), the same direction as the paper (0.62 to 0.86) but with a smaller effect and standard deviations as large as the differences. The theory does not predict this trend in Case~1. Condition~4.3 holds only at 50\%: at 0\% the cross-modal block is full, and at 25\% and 75\% a non-permutation $T$ keeps the number of edges unchanged. The rise is also not specific to our model: the floor falls from 0.84 to 0.80 across the levels, and MCL and the other baselines do not improve. On data without modality-specific $\eta$, our model is far above the floor at \emph{every} level (0.89, 0.92, 0.88 and 0.95; floor 0.80--0.83), including the fully connected 0\% level, where the theory guarantees nothing. So, in this setup, sparsity is not what identifies the latents. Section~\ref{sec:diag} tests this directly. C3 is reproduced in direction only, and the mechanism the paper proposes does not explain it.
+
+\subsection{Diagnostics: where the gap comes from}
+\label{sec:diag}
+Table~\ref{tab:diag} changes one thing at a time. Three results stand out.
+
+\emph{Graph-related settings barely change latent recovery.} Fixing $\ahat$ to the true graph, dropping the sparsity term, penalising only cross-modal entries, or letting the graph collapse (sum or mean reduction) all keep MCC within 0.05 of the default, and the own-subspace floor does not move (0.64--0.66). Laplace noise and a single restart change MCC by at most 0.07. A larger KL weight ($\alpha_{\mathrm{Ind}}=0.1$) helps a little in Case~1 (0.77).
+
+\emph{Separating $z$ from $\eta$ is the bottleneck.} Without the one-dimensional modality-specific variable $\eta^{(m)}$ in the data, MCC jumps to $0.88$ and $0.89$, the own-subspace floor nearly reaches the true floor (0.82 and 0.75, so the subspaces are recovered), and MCC exceeds it by 0.05 and 0.13. Subspace identifiability (Theorem~4.2) rests on $\hat\eta$ being independent of everything else, but at $\alpha_{\mathrm{Ind}}=10^{-2}$ against a reconstruction weight of 10, nothing in the objective forces this: the decoder accepts the information from either $\hat z$ or $\hat\eta$. A rough check on one pilot run (Case~1, seed~0) agrees: the learned $\hat z$ blocks share 0.37 nats of linear-Gaussian mutual information across modalities, against 0.69 for the true latents.
+
+\emph{Without $\eta$, the remaining identification does not come from sparsity either.} Removing the sparsity term from the no-$\eta$ model leaves MCC unchanged (0.88 and 0.89, identical to two decimals), and fixing $\ahat$ to the true graph changes it by less than one standard deviation (0.91 and 0.87). At the dataset-level price the gates stay open in every case (all 4 and 9 admissible cross-modal edges), so the model beats the floor with a \emph{full} cross-modal graph, just as at the 0\% ablation level. Whatever separates the latents inside a modality here, it is not cross-modal sparsity. One candidate is the factorised Gaussian posterior, which is known to favour particular axes on its own~\citep{rolinek2019vae}; we did not test this further.
+
+\begin{table}[t]
+\centering\small
+\caption{Diagnostics for our model (5 seeds). MCC on $\hat z$; ``own floor'' is the MCC of our own $\hat z$ after random rotations within each modality (equal to the true floor, 0.83 / 0.76, only if the subspaces are recovered exactly); SHD on cross-modal edges. Only the listed setting differs from the default.}
+\label{tab:diag}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+& \multicolumn{3}{c}{Case 1 (floor 0.83)} & \multicolumn{3}{c}{Case 2 (floor 0.76)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Variant & MCC & own floor & SHD & MCC & own floor & SHD \\
+\midrule
+\inputtable{tables/diag.tex}
+\bottomrule
+\end{tabular}
+\end{table}
