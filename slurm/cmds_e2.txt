@@ -1,0 +1,4 @@
+$HOME/miniconda3/envs/mmcrl/bin/python -m experiments.mnist --data-root data/torchvision --cache data/cache --out results/e2_seed1.jsonl --seeds 1 --methods ours,ours_synw,betavae,causalvae,mcl
+$HOME/miniconda3/envs/mmcrl/bin/python -m experiments.mnist --data-root data/torchvision --cache data/cache --out results/e2_seed2.jsonl --seeds 2 --methods ours,ours_synw,betavae,causalvae,mcl
+$HOME/miniconda3/envs/mmcrl/bin/python -m experiments.mnist --data-root data/torchvision --cache data/cache --out results/e2_seed3.jsonl --seeds 3 --methods ours,ours_synw,betavae,causalvae,mcl
+$HOME/miniconda3/envs/mmcrl/bin/python -m experiments.mnist --data-root data/torchvision --cache data/cache --out results/e2_seed4.jsonl --seeds 4 --methods ours,ours_synw,betavae,causalvae,mcl

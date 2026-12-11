@@ -1,0 +1,9 @@
+data/
+results/*.jsonl.bak
+logs/
+__pycache__/
+*.pyc
+.DS_Store
+report/*.aux
+report/*.log
+report/*.out

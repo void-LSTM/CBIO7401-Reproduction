@@ -1,0 +1,4 @@
+$HOME/miniconda3/envs/mmcrl/bin/python -m experiments.citeseq --h5ad data/citeseq/GSE194122_cite_BMMC_processed.h5ad --cache data/citeseq/processed_site1.npz --out results/e3/mainA --grid main --seeds 0,1
+$HOME/miniconda3/envs/mmcrl/bin/python -m experiments.citeseq --h5ad data/citeseq/GSE194122_cite_BMMC_processed.h5ad --cache data/citeseq/processed_site1.npz --out results/e3/mainB --grid main --seeds 2,3
+$HOME/miniconda3/envs/mmcrl/bin/python -m experiments.citeseq --h5ad data/citeseq/GSE194122_cite_BMMC_processed.h5ad --cache data/citeseq/processed_site1.npz --out results/e3/mainC --grid main --seeds 4
+$HOME/miniconda3/envs/mmcrl/bin/python -m experiments.citeseq --h5ad data/citeseq/GSE194122_cite_BMMC_processed.h5ad --cache data/citeseq/processed_site1.npz --out results/e3/path --grid path --seeds 0,1,2
