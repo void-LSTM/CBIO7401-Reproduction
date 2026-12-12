@@ -12,6 +12,20 @@
 \usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue!50!black]{hyperref}
 \captionsetup{font=small,labelfont=bf}
 \setlist{nosep,leftmargin=1.4em}
+% Last line of every paragraph fills at least 2/3 of the line: give the
+% end-of-paragraph glue only finite stretch; tables, lists and the
+% bibliography keep the default.
+\usepackage{etoolbox}
+\setlength{\parfillskip}{0pt plus 0.25\textwidth}
+\newcommand{\normalparfill}{\setlength{\parfillskip}{0pt plus 1fil}}
+\AtBeginEnvironment{tabular}{\normalparfill}
+\AtBeginEnvironment{thebibliography}{\normalparfill}
+\AtBeginEnvironment{itemize}{\normalparfill}
+\AtBeginEnvironment{enumerate}{\normalparfill}
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{\z@}{-3.5ex \@plus -1ex \@minus -.2ex}{2.3ex \@plus.2ex}{\normalfont\Large\bfseries\raggedright}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}{-3.25ex\@plus -1ex \@minus -.2ex}{1.5ex \@plus .2ex}{\normalfont\large\bfseries\raggedright}}
+\makeatother
 \newcommand{\pv}[1]{{\color{gray}(#1)}}
 \newcommand{\ahat}{\hat{A}}
 \makeatletter\newcommand{\inputtable}[1]{\@@input #1 }\makeatother
