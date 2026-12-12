@@ -1,4 +1,4 @@
-# Reproducing multimodal causal representation learning
+# CBIO7401 course reproduction: multimodal causal representation learning
 
 Independent reimplementation and reproducibility study of
 
@@ -32,6 +32,26 @@ scripts/run_e3.sh      CITE-seq runs as launched for the report
 results/               raw per-run results (JSON lines) and summaries
 report/                LaTeX source and PDF of the final report
 ```
+
+## Configuration
+
+The settings below are the defaults behind every number in the report. Details the paper leaves open, and our choice for each, are listed in Table 1 of the report.
+
+| | Simulations (E1, ablation, diagnostics, E4) | Variant MNIST (E2) | CITE-seq (E3) |
+|---|---|---|---|
+| Loss weights (α_Rec, α_Ind, α_Sp) | (10, 1e-2, 1) | (10, 1e-5, 2); `ours_synw`: (10, 1e-2, 1); `ours_kl1`: (10, 1, 1) | (1, 1e-1, 1e-2); the penalty grid multiplies α_Sp by 0.1, 10 and 100 |
+| Reduction of the objective over samples | summed over the training set | summed over the training set | per-sample mean |
+| Latents per modality (causal / modality-specific) | 2 (Cases 1, 3) or 3 (Case 2) / 1; E4 uses 1–5 causal latents | 2 / 8 | 8 / 8 |
+| Networks | MLP encoders and decoders, 2 hidden layers of 64 units, LeakyReLU | 3-layer CNN encoders and decoders | MLP, 256 hidden units |
+| Latent prior | conditional affine flow, 32 hidden units per latent; Bernoulli edge gates (straight-through Gumbel-sigmoid, τ = 0.5, logits initialised at 2) under a lower-triangular mask | same | same |
+| Optimiser | Adam, lr 1e-3, batch 256, StepLR ×0.5 every 100 epochs | Adam, lr 1e-3, batch 256, StepLR ×0.5 every 50 epochs | Adam, lr 1e-3, batch 256, StepLR ×0.5 every 100 epochs |
+| Training length | at most 1000 epochs; early stopping after 20 epochs without validation improvement | at most 200 epochs; patience 20 | at most 500 epochs; patience 20; no early stopping before epoch 100 |
+| Sparsity warm-up | 30 epochs | 10 epochs | 20 epochs |
+| Restarts per seed | 3, best by validation loss | 3 | 3 |
+| Seeds | 0–4 | 0–4 | 0–4 (penalty grid: 0–2) |
+| Data | n = 10,000 per dataset, 80/10/10 split | n = 20,000 pairs, 80/10/10 split | site 1 of GSE194122: 16,311 cells, 2,036 genes, 134 proteins, 80/10/10 split |
+
+Baselines: BetaVAE (β = 4), unsupervised CausalVAE (linear SCM layer with a NOTEARS penalty) and MCL (symmetric InfoNCE, two modalities only), each with as many codes as our causal and modality-specific latents together. Per-run settings are stored with every result in `results/*.jsonl`.
 
 ## Setup
 
